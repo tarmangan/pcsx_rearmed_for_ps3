@@ -751,6 +751,9 @@ static void draw_game_texture(u8 loc, u32 off, unsigned tw, unsigned th, u32 pit
         v0 += c; v1 -= c;
         clip_to_screen(&x0, &y0, &x1, &y1, &u0, &v0, &u1, &v1);
     }
+    /* mirror mode: the picture is read right to left (texture coordinates swapped);
+       every pass below takes it from there, so all the picture filters work as usual */
+    if (cfg.mirror) { float t = u0; u0 = u1; u1 = t; }
     if (x0 != last_rect[0] || y0 != last_rect[1] || x1 != last_rect[2] || y1 != last_rect[3]) {
         last_rect[0] = x0; last_rect[1] = y0; last_rect[2] = x1; last_rect[3] = y1;
         border_dirty = nbuf;
@@ -764,7 +767,7 @@ static void draw_game_texture(u8 loc, u32 off, unsigned tw, unsigned th, u32 pit
     }
     if (fxaa) {
         /* source pixels covered by the picture */
-        unsigned sw = (unsigned)((u1 - u0) * tw + 0.5f), sh = (unsigned)((v1 - v0) * th + 0.5f);
+        unsigned sw = (unsigned)(fabsf(u1 - u0) * tw + 0.5f), sh = (unsigned)((v1 - v0) * th + 0.5f);
         if ((float)sw * sh > 0.6f * (x1 - x0) * (y1 - y0) && !cf) {
             /* the source has nearly as many pixels as the screen picture or more
                (3x/4x, 14:9 at 2x): FXAA straight onto the screen, on the bilinearly
@@ -773,7 +776,7 @@ static void draw_game_texture(u8 loc, u32 off, unsigned tw, unsigned th, u32 pit
                full-screen pass: only worth it for a much smaller source.) With a Colour
                setting the buffer instead: its copy to the screen applies the matrix */
             bind_texture(fxaa_unit, loc, off, tw, th, pitch, 1, swap_rb);
-            quad(x0, y0, x1, y1, u0, v0, u1, v1, (u1 - u0) / (x1 - x0), (v1 - v0) / (y1 - y0), 1 | d);
+            quad(x0, y0, x1, y1, u0, v0, u1, v1, fabsf(u1 - u0) / (x1 - x0), (v1 - v0) / (y1 - y0), 1 | d);
             return;
         }
         if (sw && sh && sw <= FX_W && sh <= FX_H && fx_alloc()) {

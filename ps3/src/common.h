@@ -49,6 +49,7 @@ typedef struct {
     int gpu_scale;      /* 0 = software renderer, 2..4 = RSX renderer at that scale, 5 = 4x wide, 4.5x tall */
     int filter;         /* FILTER_* */
     int colour;         /* COLOUR_* */
+    int mirror;         /* mirror mode: picture flipped left/right, D-pad and left stick X too */
     int tex_filter;     /* TEXF_*: textures of polygons (RSX renderer at 2x and more) */
     int sprite_filter;  /* TEXF_*: textures of sprites (rectangle commands) */
     int aspect;         /* ASPECT_* */

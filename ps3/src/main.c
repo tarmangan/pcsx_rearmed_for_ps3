@@ -272,6 +272,15 @@ static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, un
         static pad_state_t q;
         q = *p; q.buttons |= skip_buttons; p = &q;
     }
+    /* mirror mode: Left and Right on the D-pad swap places (also when the left
+       stick presses them, Settings > Left stick as D-pad) */
+    if (cfg.mirror) {
+        static pad_state_t m[2];
+        uint32_t b = p->buttons;
+        m[port] = *p;
+        m[port].buttons = (b & ~(PAD_LEFT | PAD_RIGHT)) | (b & PAD_LEFT ? PAD_RIGHT : 0) | (b & PAD_RIGHT ? PAD_LEFT : 0);
+        p = &m[port];
+    }
     switch (device & RETRO_DEVICE_MASK) {
     case RETRO_DEVICE_JOYPAD:
     case RETRO_DEVICE_ANALOG:
@@ -279,6 +288,9 @@ static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, un
             int v = (index == RETRO_DEVICE_INDEX_ANALOG_LEFT)
                 ? (id == RETRO_DEVICE_ID_ANALOG_X ? p->lx : p->ly)
                 : (id == RETRO_DEVICE_ID_ANALOG_X ? p->rx : p->ry);
+            /* mirror mode: the left stick's X axis is flipped (256 - x keeps 128 the centre) */
+            if (cfg.mirror && index == RETRO_DEVICE_INDEX_ANALOG_LEFT && id == RETRO_DEVICE_ID_ANALOG_X)
+                v = v ? 256 - v : 255;
             return (int16_t)((v - 128) * 256);
         }
         if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {

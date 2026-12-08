@@ -13,7 +13,7 @@
 #define GAME_DIR APP_DIR "/configs"
 
 settings_t cfg = {
-    .dynarec = 1, .dynarec_thread = 0, .gpu_scale = 2, .filter = FILTER_FXAA_SPU, .colour = COLOUR_NORMAL, .tex_filter = TEXF_NEAREST, .sprite_filter = TEXF_NEAREST, .aspect = ASPECT_4_3,
+    .dynarec = 1, .dynarec_thread = 0, .gpu_scale = 2, .filter = FILTER_FXAA_SPU, .colour = COLOUR_NORMAL, .mirror = 0, .tex_filter = TEXF_NEAREST, .sprite_filter = TEXF_NEAREST, .aspect = ASPECT_4_3,
     .frameskip = 1, .dithering = 0, .show_fps = 1, .gpu_thread = 1, .stick_dpad = 1, .stick_buttons = 0, .vibration = 1, .spu_mdec = 1, .audio_stretch = 1, .cpu_clock = 0, .skip_intro = 0, .pal60 = 0, .boot_logo = 0, .speed_limit = 0, .debug_log = 0, .screen_w = 100, .screen_h = 100, .last_dir = "",
 };
 
@@ -25,6 +25,7 @@ static const struct { const char *key; size_t off; int min, max, game; } ints[] 
     { "gpu_scale", F(gpu_scale), 0, 5, 1 },
     { "filter", F(filter), 0, FILTER_COUNT - 1, 1 },
     { "colour", F(colour), 0, COLOUR_COUNT - 1, 1 },
+    { "mirror", F(mirror), 0, 1, 1 },
     { "tex_filter", F(tex_filter), 0, TEXF_COUNT - 1, 1 },
     { "sprite_filter", F(sprite_filter), 0, TEXF_COUNT - 1, 1 },
     { "aspect", F(aspect), 0, ASPECT_COUNT - 1, 1 },
