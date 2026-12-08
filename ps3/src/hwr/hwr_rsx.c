@@ -1524,8 +1524,8 @@ static void log_stats(void)
 /* a notice for the screen when the full renderer could not be used, else NULL */
 const char *hooks_gpu_notice(void)
 {
-    if (R.on && !R.base.full) return "RSX full renderer failed its self-test: using the slower hybrid renderer (see the log)";
-    if (R.dead) return "RSX renderer stopped responding: using the software renderer (see the log)";
+    if (R.on && !R.base.full) return "El RSX completo falló su autotest: se usa el híbrido, más lento (ver el log)";
+    if (R.dead) return "El RSX dejó de responder: se usa el renderizador Software (ver el log)";
     return NULL;
 }
 
