@@ -68,14 +68,17 @@ void input_poll(void)
             (d.BTN_L3 ? PAD_L3 : 0) | (d.BTN_R3 ? PAD_R3 : 0) | (d.BTN_START ? PAD_START : 0) |
             (d.BTN_SELECT ? PAD_SELECT : 0);
         s->lx = d.ANA_L_H; s->ly = d.ANA_L_V; s->rx = d.ANA_R_H; s->ry = d.ANA_R_V;
+        s->real = s->buttons;           /* the pad's own buttons (mirror mode tells them apart) */
         /* optional: sticks press buttons too (for games made for the digital pad).
            Past ~40% deflection; the real buttons keep working */
+        s->stick = 0;
         if (cfg.stick_dpad)
-            s->buttons |= (s->ly < 128 - 52 ? PAD_UP : 0) | (s->ly > 128 + 52 ? PAD_DOWN : 0) |
+            s->stick |= (s->ly < 128 - 52 ? PAD_UP : 0) | (s->ly > 128 + 52 ? PAD_DOWN : 0) |
                           (s->lx < 128 - 52 ? PAD_LEFT : 0) | (s->lx > 128 + 52 ? PAD_RIGHT : 0);
         if (cfg.stick_buttons)
-            s->buttons |= (s->ry < 128 - 52 ? PAD_TRIANGLE : 0) | (s->ry > 128 + 52 ? PAD_CROSS : 0) |
+            s->stick |= (s->ry < 128 - 52 ? PAD_TRIANGLE : 0) | (s->ry > 128 + 52 ? PAD_CROSS : 0) |
                           (s->rx < 128 - 52 ? PAD_SQUARE : 0) | (s->rx > 128 + 52 ? PAD_CIRCLE : 0);
+        s->buttons |= s->stick;
     }
     for (p = 0; p < PORTS; p++) {
         pressed |= pads[p].buttons & ~prev[p];

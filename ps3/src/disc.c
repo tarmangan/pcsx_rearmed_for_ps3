@@ -550,7 +550,7 @@ struct disc_copy *disc_copy_begin(const char *dir, const char *name, char *err, 
     struct disc_copy *c = (struct disc_copy *)calloc(1, sizeof *c);
     FILE *t;
     uint64_t tot = 0, avail = 0, need;
-    if (!c) { snprintf(err, errn, "Out of memory."); return NULL; }
+    if (!c) { snprintf(err, errn, "Sin memoria."); return NULL; }
     disc_identify_wait();               /* the game list's check must not read at the same time */
     mkdir(dir, 0777);
     snprintf(c->bin_name, sizeof c->bin_name, "%s.bin", name);
@@ -559,17 +559,17 @@ struct disc_copy *disc_copy_begin(const char *dir, const char *name, char *err, 
     snprintf(c->cue, sizeof c->cue, "%s/%s.cue", dir, name);
     if ((t = fopen(c->cue, "rb")) || (t = fopen(c->bin, "rb"))) {
         fclose(t);
-        snprintf(err, errn, "Already on the HDD: %s.cue", name);
+        snprintf(err, errn, "Ya está en el HDD: %s.cue", name);
         free(c); return NULL;
     }
     if (!(c->d = disc_open(NULL, 0, 1))) {
-        snprintf(err, errn, "Could not read the disc (details in the log with Debug log on).");
+        snprintf(err, errn, "No se pudo leer el disco (detalles en el Log de depuración).");
         free(c); return NULL;
     }
     c->total = c->d->leadout;
     need = (uint64_t)c->total * SECTOR_RAW;
     if (fs_disk_free(dir, &tot, &avail) == 0 && avail && avail < need + (16u << 20)) {
-        snprintf(err, errn, "Not enough space on the HDD: the copy needs %u MB, %u MB free.",
+        snprintf(err, errn, "No hay lugar en el HDD: la copia necesita %u MB, hay %u MB libres.",
                  (unsigned)(need >> 20) + 1, (unsigned)(avail >> 20));
         disc_free(c->d); free(c); return NULL;
     }
@@ -577,7 +577,7 @@ struct disc_copy *disc_copy_begin(const char *dir, const char *name, char *err, 
     c->bounce = (uint8_t *)memalign(128, COPY_N * (SECTOR_RAW + 16));
     if (!c->bounce) c->multi = -1;
     if (!c->chunk || !(c->f = fopen(c->part, "wb"))) {
-        snprintf(err, errn, "Cannot create %s", c->part);
+        snprintf(err, errn, "No se puede crear %s", c->part);
         free(c->chunk); free(c->bounce); disc_free(c->d); free(c); return NULL;
     }
     logf_("disc copy: %u sectors (%u MB) to %s\n", (unsigned)c->total, (unsigned)(need >> 20), c->bin);
@@ -595,7 +595,7 @@ struct disc_copy *disc_copy_begin(const char *dir, const char *name, char *err, 
 static int copy_flush(struct disc_copy *c)
 {
     if (c->nchunk && fwrite(c->chunk, SECTOR_RAW, (size_t)c->nchunk, c->f) != (size_t)c->nchunk) {
-        snprintf(c->err, sizeof c->err, "Writing to the HDD failed (disk full?).");
+        snprintf(c->err, sizeof c->err, "Falló la escritura en el HDD (¿disco lleno?).");
         return -1;
     }
     c->nchunk = 0;
@@ -655,7 +655,7 @@ int disc_copy_step(struct disc_copy *c, unsigned ms, uint32_t *done, uint32_t *t
             c->t_read += sysGetSystemTime() - tr; c->cmds++;
             if (rr == 0) break;
             if (++tries == 4) {
-                snprintf(c->err, sizeof c->err, "The drive could not read sector %u (scratched or dirty disc?).", (unsigned)c->lba);
+                snprintf(c->err, sizeof c->err, "La lectora no pudo leer el sector %u (¿disco rayado o sucio?).", (unsigned)c->lba);
                 return -1;
             }
             sysUsleep(50000);
@@ -676,10 +676,10 @@ int disc_copy_step(struct disc_copy *c, unsigned ms, uint32_t *done, uint32_t *t
     }
     if (c->lba < c->total) return 1;
     if (copy_flush(c)) return -1;
-    if (fclose(c->f) != 0) { c->f = NULL; snprintf(c->err, sizeof c->err, "Writing to the HDD failed (disk full?)."); return -1; }
+    if (fclose(c->f) != 0) { c->f = NULL; snprintf(c->err, sizeof c->err, "Falló la escritura en el HDD (¿disco lleno?)."); return -1; }
     c->f = NULL;
-    if (rename(c->part, c->bin) != 0) { remove(c->part); snprintf(c->err, sizeof c->err, "Cannot rename %s", c->part); return -1; }
-    if (copy_write_cue(c)) { remove(c->bin); snprintf(c->err, sizeof c->err, "Cannot write %s", c->cue); return -1; }
+    if (rename(c->part, c->bin) != 0) { remove(c->part); snprintf(c->err, sizeof c->err, "No se puede renombrar %s", c->part); return -1; }
+    if (copy_write_cue(c)) { remove(c->bin); snprintf(c->err, sizeof c->err, "No se puede escribir %s", c->cue); return -1; }
     logf_("disc copy: done, %u sectors read, %u read errors retried\n", c->d->reads, c->d->errors);
     return 0;
 }

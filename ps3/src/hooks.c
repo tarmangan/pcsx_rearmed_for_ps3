@@ -24,7 +24,7 @@ const char *hooks_bios_status(void)
         struct stat st;
         snprintf(p, sizeof p, APP_DIR "/system/%s.bin", names[i]);
         if (stat(p, &st) == 0 && st.st_size == 512 * 1024) {
-            snprintf(b, sizeof b, "%s.bin found", names[i]);
+            snprintf(b, sizeof b, "%s.bin encontrada", names[i]);
             return b;
         }
     }
@@ -35,16 +35,16 @@ const char *hooks_bios_status(void)
             if (e->d_name[0] == '.') continue;
             snprintf(p, sizeof p, APP_DIR "/system/%s", e->d_name);
             if (stat(p, &st) == 0 && S_ISREG(st.st_mode) && st.st_size == 512 * 1024) {
-                snprintf(b, sizeof b, "%.150s found", e->d_name);
+                snprintf(b, sizeof b, "%.150s encontrada", e->d_name);
                 closedir(d);
                 return b;
             }
         }
         closedir(d);
     }
-    return "none found, using the built-in HLE BIOS (put scph5501.bin in system/)";
+    return "no hay, se usa la BIOS HLE incorporada (poné scph5501.bin en system/)";
 }
 
-int hooks_bios_present(void) { return strncmp(hooks_bios_status(), "none", 4) != 0; }
+int hooks_bios_present(void) { return strncmp(hooks_bios_status(), "no hay", 6) != 0; }
 
 /* GPU renderer hooks: hwr/hwr_rsx.c */
