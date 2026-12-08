@@ -252,6 +252,12 @@ static void fmv_track(u64 us)        /* after each retro_run (us: its time, 0 = 
 }
 static void input_poll_cb(void) { }
 
+/* b with the buttons a and c swapped */
+static uint32_t swap_bits(uint32_t b, uint32_t a, uint32_t c)
+{
+    return (b & ~(a | c)) | (b & a ? c : 0) | (b & c ? a : 0);
+}
+
 static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     app_cb_counts[2]++;
@@ -272,13 +278,23 @@ static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, un
         static pad_state_t q;
         q = *p; q.buttons |= skip_buttons; p = &q;
     }
-    /* mirror mode: Left and Right on the D-pad swap places (also when the left
-       stick presses them, Settings > Left stick as D-pad) */
+    /* mirror mode: Left and Right on the D-pad swap places (the pad's own with the
+       D-pad setting, the ones the left stick presses with the stick setting, as the
+       stick's own axis), and L1/R1, L2/R2 when those settings are on */
     if (cfg.mirror) {
         static pad_state_t m[2];
-        uint32_t b = p->buttons;
+        const uint32_t LR = PAD_LEFT | PAD_RIGHT;
+        uint32_t real = p->real & LR, stick = p->stick & LR, b;
+        if (cfg.mirror_dpad) real = swap_bits(real, PAD_LEFT, PAD_RIGHT);
+        if (cfg.mirror_stick) stick = swap_bits(stick, PAD_LEFT, PAD_RIGHT);
+        b = (p->buttons & ~LR) | real | stick;
+        /* the right stick's left/right as Square/Circle (Right stick as buttons) follow its axis */
+        if (cfg.mirror_rstick && (p->stick & (PAD_SQUARE | PAD_CIRCLE)) && !(p->real & (PAD_SQUARE | PAD_CIRCLE)))
+            b = swap_bits(b, PAD_SQUARE, PAD_CIRCLE);
+        if (cfg.mirror_l1r1) b = swap_bits(b, PAD_L1, PAD_R1);
+        if (cfg.mirror_l2r2) b = swap_bits(b, PAD_L2, PAD_R2);
         m[port] = *p;
-        m[port].buttons = (b & ~(PAD_LEFT | PAD_RIGHT)) | (b & PAD_LEFT ? PAD_RIGHT : 0) | (b & PAD_RIGHT ? PAD_LEFT : 0);
+        m[port].buttons = b;
         p = &m[port];
     }
     switch (device & RETRO_DEVICE_MASK) {
@@ -288,8 +304,9 @@ static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, un
             int v = (index == RETRO_DEVICE_INDEX_ANALOG_LEFT)
                 ? (id == RETRO_DEVICE_ID_ANALOG_X ? p->lx : p->ly)
                 : (id == RETRO_DEVICE_ID_ANALOG_X ? p->rx : p->ry);
-            /* mirror mode: the left stick's X axis is flipped (256 - x keeps 128 the centre) */
-            if (cfg.mirror && index == RETRO_DEVICE_INDEX_ANALOG_LEFT && id == RETRO_DEVICE_ID_ANALOG_X)
+            /* mirror mode: a stick's X axis is flipped (256 - x keeps 128 the centre) */
+            if (cfg.mirror && id == RETRO_DEVICE_ID_ANALOG_X &&
+                (index == RETRO_DEVICE_INDEX_ANALOG_LEFT ? cfg.mirror_stick : cfg.mirror_rstick))
                 v = v ? 256 - v : 255;
             return (int16_t)((v - 128) * 256);
         }
@@ -386,7 +403,7 @@ static void fps_overlay(double fps, double speed)
     static int last_border = -1;
     static unsigned last_gen;
     char b[48];
-    snprintf(b, sizeof b, "%.1f fps  speed %.0f%%", fps, speed);
+    snprintf(b, sizeof b, "%.1f fps  velocidad %.0f%%", fps, speed);
     int border = video_overlay_border();
     /* unchanged (the numbers change about once a second): the overlay keeps it, and
        leaving it alone spares waiting for the RSX before writing it */
@@ -536,12 +553,13 @@ const char *game_state_info(int slot, char *out, size_t n)
     char path[600];
     struct stat st;
     path_state(path, sizeof path, slot, "");
-    if (stat(path, &st) != 0) snprintf(out, n, "empty");
+    if (stat(path, &st) != 0) snprintf(out, n, "vacía");
     else {
         time_t t = st.st_mtime;
         struct tm *tm = localtime(&t);
-        if (tm && tm->tm_year > 100) strftime(out, n, "%d %b %H:%M", tm);
-        else snprintf(out, n, "saved");
+        static const char *mes[12] = { "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic" };
+        if (tm && tm->tm_year > 100) snprintf(out, n, "%02d %s %02d:%02d", tm->tm_mday, mes[tm->tm_mon % 12], tm->tm_hour, tm->tm_min);
+        else snprintf(out, n, "guardado");
     }
     return out;
 }
@@ -638,9 +656,9 @@ static void run_game(const char *path)
             hooks_apply_gpu_settings();
         }
 
-        /* SELECT+START opens the in-game menu (on release, so the game never sees both) */
-        if ((p0->buttons & (PAD_SELECT | PAD_START)) == (PAD_SELECT | PAD_START)) combo_held = 1;
-        else if (combo_held && !(p0->buttons & (PAD_SELECT | PAD_START))) {
+        /* L3+R3 (both sticks pressed in) opens the in-game menu (on release) */
+        if ((p0->real & (PAD_L3 | PAD_R3)) == (PAD_L3 | PAD_R3)) combo_held = 1;
+        else if (combo_held && !(p0->real & (PAD_L3 | PAD_R3))) {
             combo_held = 0;
             audio_pause(1);
             input_rumble_stop();            /* no vibration in the menu */

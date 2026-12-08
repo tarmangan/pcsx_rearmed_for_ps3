@@ -7,7 +7,7 @@
 #include <ppu-types.h>
 
 #define APP_ID    "PCSR00001"
-#define APP_TITLE "PCSX-ReARMed for PS3"
+#define APP_TITLE "PCSX-ReARMed para PS3"
 #define APP_VERSION "0.1 (build 72)"   /* shown in the game list and the logs */
 #ifndef APP_DIR   /* overridable for the host UI tests */
 #define APP_DIR   "/dev_hdd0/game/" APP_ID "/USRDIR"
@@ -49,7 +49,12 @@ typedef struct {
     int gpu_scale;      /* 0 = software renderer, 2..4 = RSX renderer at that scale, 5 = 4x wide, 4.5x tall */
     int filter;         /* FILTER_* */
     int colour;         /* COLOUR_* */
-    int mirror;         /* mirror mode: picture flipped left/right, D-pad and left stick X too */
+    int mirror;         /* mirror mode: picture flipped left/right, and with it (each its own setting): */
+    int mirror_stick;   /*   the left stick's X axis */
+    int mirror_rstick;  /*   the right stick's X axis */
+    int mirror_dpad;    /*   Left and Right on the D-pad */
+    int mirror_l1r1;    /*   L1 and R1 swapped */
+    int mirror_l2r2;    /*   L2 and R2 swapped */
     int tex_filter;     /* TEXF_*: textures of polygons (RSX renderer at 2x and more) */
     int sprite_filter;  /* TEXF_*: textures of sprites (rectangle commands) */
     int aspect;         /* ASPECT_* */
@@ -128,6 +133,8 @@ void video_reset_state(void);
 void ovl_fill(int x, int y, int w, int h, uint32_t argb);
 int  ovl_text(int x, int y, const char *s, uint32_t argb);   /* returns end x */
 int  ovl_text_width(const char *s);
+int  ovl_text_chars(const char *s);          /* characters of a UTF-8 text */
+void ovl_text_cut(char *s, int n);           /* cut after n characters */
 
 /* ---- audio.c ---- */
 int  audio_init(void);
@@ -149,7 +156,9 @@ enum {
     PAD_L1 = 1 << 8, PAD_R1 = 1 << 9, PAD_L2 = 1 << 10, PAD_R2 = 1 << 11,
     PAD_L3 = 1 << 12, PAD_R3 = 1 << 13, PAD_START = 1 << 14, PAD_SELECT = 1 << 15,
 };
-typedef struct { uint32_t buttons; uint8_t lx, ly, rx, ry; int connected; } pad_state_t;
+/* buttons: all pressed (real: on the pad itself, stick: pressed by the sticks,
+   Settings > Left stick as D-pad / Right stick as buttons) */
+typedef struct { uint32_t buttons, real, stick; uint8_t lx, ly, rx, ry; int connected; } pad_state_t;
 void input_init(void);
 void input_poll(void);
 void input_rumble(int port, int large, unsigned strength);   /* from the core (0-65535) */

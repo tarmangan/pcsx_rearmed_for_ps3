@@ -209,61 +209,75 @@ static void text_fit(int x, int y, const char *s, uint32_t argb)
 {
     char b[256];
     int max = (OVL_W - MARGIN - x) / ovl_text_width("W");
-    if ((int)strlen(s) <= max || max < 4) { ovl_text(x, y, s, argb); return; }
-    snprintf(b, sizeof b, "%.*s...", max - 3, s);
+    if (ovl_text_chars(s) <= max || max < 4) { ovl_text(x, y, s, argb); return; }
+    snprintf(b, sizeof b, "%s", s);
+    ovl_text_cut(b, max - 3);
+    strcat(b, "...");
     ovl_text(x, y, b, argb);
 }
 
 /* ---------------- settings ---------------- */
-static const char *filter_names[] = { "Sharp (nearest)", "Smooth (bilinear)", "FXAA (RSX)", "Smoothing on SPUs", "Sharp bilinear", "CRT",
-                                      "CRT, flat", "Scanlines", "LCD grid", "Composite (de-dither)", "Sharpen (CAS)" };
+static const char *filter_names[] = { "Nítido (nearest)", "Suave (bilinear)", "FXAA (RSX)", "Suavizado en SPUs", "Bilinear nítido", "CRT",
+                                      "CRT, plano", "Scanlines", "Rejilla LCD", "Compuesto (sin tramado)", "Enfocar (CAS)" };
 /* menu order of the FILTER_* values */
 static const int filter_order[] = { FILTER_SHARP, FILTER_SHARP_BILINEAR, FILTER_SMOOTH, FILTER_FXAA, FILTER_FXAA_SPU, FILTER_SHARPEN,
                                     FILTER_DEDITHER, FILTER_SCANLINES, FILTER_CRT, FILTER_CRT_FLAT, FILTER_LCD };
-static const char *colour_names[] = { "Normal", "Vivid", "Greyscale", "Sepia", "Colour-blind: red (protan)",
-                                      "Colour-blind: green (deutan)", "Colour-blind: blue (tritan)" };
-static const char *texf_names[] = { "Nearest", "Bilinear", "Sharp bilinear" };
-static const char *aspect_names[] = { "4:3", "Stretch to screen", "14:9", "Zoom 14:9", "Zoom 16:9" };
+static const char *colour_names[] = { "Normal", "Vívido", "Escala de grises", "Sepia", "Daltonismo: rojo (protan)",
+                                      "Daltonismo: verde (deutan)", "Daltonismo: azul (tritan)" };
+static const char *texf_names[] = { "Nearest", "Bilinear", "Bilinear nítido" };
+static const char *aspect_names[] = { "4:3", "Estirar a la pantalla", "14:9", "Zoom 14:9", "Zoom 16:9" };
 /* menu order of the ASPECT_* values */
 static const int aspect_order[] = { ASPECT_4_3, ASPECT_14_9, ASPECT_ZOOM_14_9, ASPECT_ZOOM, ASPECT_FULL };
 
 typedef struct { const char *label; const char *help; } item_t;
+/* the rows of the settings page: setting_value / setting_change_ go by these */
+enum { S_CPU, S_RENDERER, S_FILTER, S_COLOUR, S_MIRROR, S_MIRROR_STICK, S_MIRROR_RSTICK, S_MIRROR_DPAD, S_MIRROR_L1R1, S_MIRROR_L2R2,
+       S_TEXF, S_SPRITEF, S_ASPECT, S_SCREEN, S_FRAMESKIP, S_DITHER, S_FPS, S_GPU_THREAD, S_STICK_DPAD,
+       S_STICK_BUTTONS, S_VIBRATION, S_MDEC, S_CPU_CLOCK, S_AUDIO, S_SKIP_INTRO, S_PAL60, S_BOOT_LOGO,
+       S_SPEED_LIMIT, S_VRAM_CHECK, S_DEBUG_LOG };
 static const item_t settings_items[] = {
-    { "CPU", "Dynarec is much faster. 2 threads is experimental and can freeze some games." },
-    { "Renderer", "RSX draws 3D at higher resolution on the PS3 GPU (experimental)." },
-    { "Picture filter", "How the picture is scaled to your TV, and TV looks such as CRT." },
-    { "Colour", "Colour look, or help telling colours apart with colour blindness." },
-    { "Mirror mode", "Flips the picture left/right; the D-pad and left stick are flipped too." },
-    { "Texture filter", "Smooths textures, in most games characters too. RSX 2x or more." },
-    { "Sprite filter", "Smooths sprites: text, menus and some 2D games. RSX 2x or more." },
-    { "Aspect ratio", "Zoom keeps the PS1 shape and crops the top and bottom." },
-    { "Screen size", "Press X to shrink or stretch the picture to fit your TV." },
-    { "Frame skip", "Auto skips drawing frames in heavy scenes. Software renderer only." },
-    { "Dithering", "PS1 dithering (software renderer and RSX)." },
-    { "Show FPS", "" },
-    { "GPU thread", "Software renderer on the PS3's second CPU thread: faster." },
-    { "Left stick as D-pad", "The left stick also presses the D-pad (for digital-pad games)." },
-    { "Right stick as buttons", "Right stick up/down/left/right press Triangle/X/Square/Circle." },
-    { "Vibration", "Controller vibration in games that use it (DualShock 3)." },
-    { "FMV decoding", "SPUs: the Cell's SPUs decode the videos while the PPU keeps emulating." },
-    { "PS1 CPU speed", "Faster: smoother games that slowed down on a PS1. Some may glitch." },
-    { "Sound when slow", "Slow down: sound slows with the game instead of crackling." },
-    { "Skip intro videos", "Skips videos in a game's first 3 minutes (presses Start/X; fast-forwards the rest)." },
-    { "PAL games at 60 Hz", "European games run at 60 Hz: 20% faster. From the next game start." },
-    { "PS1 logo at start", "Shows the PlayStation logo at game start. Needs a BIOS in USRDIR/system." },
-    { "Speed limit", "Normal: catches up after a hitch. Strict: never faster. Off: no limit." },
-    { "VRAM check (debug)", "Debug: software renderer draws too. Pause menu > Dump VRAM." },
-    { "Debug log", "Debug: writes log files (USRDIR/log.txt, USRDIR/logs) and hang reports." },
+    [S_CPU] = { "CPU", "Dynarec es mucho más rápido. 2 hilos: experimental, puede colgar juegos." },
+    [S_RENDERER] = { "Renderizador", "RSX dibuja el 3D a más resolución en la GPU de la PS3 (experimental)." },
+    [S_FILTER] = { "Filtro de imagen", "Cómo se escala la imagen a tu TV, y estilos de TV como CRT." },
+    [S_COLOUR] = { "Color", "Estilo de color, o ayuda para distinguir colores con daltonismo." },
+    [S_MIRROR] = { "Modo espejo", "Invierte la imagen de izquierda a derecha (los controles, abajo)." },
+    [S_MIRROR_STICK] = { "  Espejo: analógico izq.", "Con el modo espejo: invierte el eje X del analógico izquierdo." },
+    [S_MIRROR_RSTICK] = { "  Espejo: analógico der.", "Con el modo espejo: invierte el eje X del analógico derecho." },
+    [S_MIRROR_DPAD] = { "  Espejo: cruceta", "Con el modo espejo: izquierda y derecha de la cruceta se invierten." },
+    [S_MIRROR_L1R1] = { "  Espejo: L1 / R1", "Con el modo espejo: L1 y R1 se intercambian." },
+    [S_MIRROR_L2R2] = { "  Espejo: L2 / R2", "Con el modo espejo: L2 y R2 se intercambian." },
+    [S_TEXF] = { "Filtro de texturas", "Suaviza texturas (en casi todos los juegos, personajes también). RSX 2x+." },
+    [S_SPRITEF] = { "Filtro de sprites", "Suaviza sprites: textos, menús y algunos juegos 2D. RSX 2x o más." },
+    [S_ASPECT] = { "Relación de aspecto", "El zoom mantiene la forma de la PS1 y recorta arriba y abajo." },
+    [S_SCREEN] = { "Tamaño de pantalla", "Apretá X para achicar o agrandar la imagen hasta que entre en tu TV." },
+    [S_FRAMESKIP] = { "Salto de cuadros", "Auto saltea cuadros en escenas pesadas. Solo renderizador Software." },
+    [S_DITHER] = { "Tramado (dithering)", "El tramado de la PS1 (renderizador Software y RSX)." },
+    [S_FPS] = { "Mostrar FPS", "" },
+    [S_GPU_THREAD] = { "Hilo de GPU", "Renderizador Software en el segundo hilo de la CPU de la PS3: más rápido." },
+    [S_STICK_DPAD] = { "Analógico izq. como cruceta", "El analógico izquierdo también aprieta la cruceta (juegos digitales)." },
+    [S_STICK_BUTTONS] = { "Analógico der. como botones", "Analógico derecho arriba/abajo/izq./der.: Triángulo/X/Cuadrado/Círculo." },
+    [S_VIBRATION] = { "Vibración", "Vibración del control en los juegos que la usan (DualShock 3)." },
+    [S_MDEC] = { "Decodificar videos", "SPUs: los SPU del Cell decodifican los videos mientras el PPU emula." },
+    [S_CPU_CLOCK] = { "Velocidad CPU de PS1", "Más rápida: más fluidos los juegos que iban lentos. Alguno puede fallar." },
+    [S_AUDIO] = { "Sonido si va lento", "Ralentizar: el sonido se frena con el juego en vez de entrecortarse." },
+    [S_SKIP_INTRO] = { "Saltear videos de intro", "Saltea videos en los primeros 3 minutos (aprieta Start/X; adelanta)." },
+    [S_PAL60] = { "Juegos PAL a 60 Hz", "Los juegos europeos van a 60 Hz: 20% más rápido. Desde el próximo inicio." },
+    [S_BOOT_LOGO] = { "Logo de PS1 al iniciar", "Logo de PlayStation al iniciar un juego. Necesita BIOS en USRDIR/system." },
+    [S_SPEED_LIMIT] = { "Límite de velocidad", "Normal: se recupera tras un tirón. Estricto: nunca va más rápido." },
+    [S_VRAM_CHECK] = { "Chequeo de VRAM (debug)", "Debug: el renderizador Software también dibuja. Pausa > Volcar VRAM." },
+    [S_DEBUG_LOG] = { "Log de depuración", "Debug: escribe logs (USRDIR/log.txt, USRDIR/logs) e informes de cuelgues." },
 };
 #define NSET (int)(sizeof settings_items / sizeof settings_items[0])
 #define SET_ROW 27   /* row height (30-pixel font) */
 #define SET_VISIBLE 17   /* rows shown above the help line; the list scrolls past them */
 
+static const char *yes_no(int v) { return v ? "Sí" : "No"; }
+
 static void setting_value(int i, char *b, size_t n)
 {
     switch (i) {
-    case 0: snprintf(b, n, "%s", !cfg.dynarec ? "Interpreter" : cfg.dynarec_thread ? "Dynarec, 2 threads" : "Dynarec, 1 thread"); break;
-    case 1:
+    case S_CPU: snprintf(b, n, "%s", !cfg.dynarec ? "Intérprete" : cfg.dynarec_thread ? "Dynarec, 2 hilos" : "Dynarec, 1 hilo"); break;
+    case S_RENDERER:
         if (cfg.gpu_scale) {
             /* in a game: the resolution it is drawn at now (its picture size times
                the scale); in the game list only the scale (games differ) */
@@ -279,31 +293,36 @@ static void setting_value(int i, char *b, size_t n)
             }
             if (w > 0 && h > 0) snprintf(b, n, "%s (%dx%d)", name, w * sx, (int)(h * sy + 0.5f));
             else snprintf(b, n, "%s", name);
-        } else snprintf(b, n, "Software (native)");
+        } else snprintf(b, n, "Software (nativo)");
         break;
-    case 2: snprintf(b, n, "%s", filter_names[cfg.filter]); break;
-    case 3: snprintf(b, n, "%s", colour_names[cfg.colour]); break;
-    case 4: snprintf(b, n, "%s", cfg.mirror ? "On" : "Off"); break;
-    case 5: snprintf(b, n, "%s", texf_names[cfg.tex_filter]); break;
-    case 6: snprintf(b, n, "%s", texf_names[cfg.sprite_filter]); break;
-    case 7: snprintf(b, n, "%s", aspect_names[cfg.aspect]); break;
-    case 8: snprintf(b, n, "%d%% x %d%%", cfg.screen_w, cfg.screen_h); break;
-    case 9: snprintf(b, n, "%s", cfg.frameskip ? "Auto" : "Off"); break;
-    case 10: snprintf(b, n, "%s", cfg.dithering ? "On" : "Off"); break;
-    case 11: snprintf(b, n, "%s", cfg.show_fps ? "On" : "Off"); break;
-    case 12: snprintf(b, n, "%s", cfg.gpu_thread ? "On" : "Off"); break;
-    case 13: snprintf(b, n, "%s", cfg.stick_dpad ? "On" : "Off"); break;
-    case 14: snprintf(b, n, "%s", cfg.stick_buttons ? "On" : "Off"); break;
-    case 15: snprintf(b, n, "%s", cfg.vibration ? "On" : "Off"); break;
-    case 16: snprintf(b, n, "%s", cfg.spu_mdec ? "SPUs" : "PPU"); break;
-    case 17: snprintf(b, n, "%s", cfg.cpu_clock == 2 ? "+75%" : cfg.cpu_clock == 1 ? "+50%" : "Normal"); break;
-    case 18: snprintf(b, n, "%s", cfg.audio_stretch ? "Slow down" : "Keep pitch"); break;
-    case 19: snprintf(b, n, "%s", cfg.skip_intro ? "On" : "Off"); break;
-    case 20: snprintf(b, n, "%s", cfg.pal60 ? "On" : "Off"); break;
-    case 21: snprintf(b, n, "%s", !cfg.boot_logo ? "Off" : hooks_bios_present() ? "On" : "On (no BIOS found)"); break;
-    case 22: snprintf(b, n, "%s", cfg.speed_limit == 1 ? "Strict" : cfg.speed_limit == 2 ? "Off" : "Normal"); break;
-    case 23: snprintf(b, n, "%s", cfg.vram_check ? "On" : "Off"); break;
-    case 24: snprintf(b, n, "%s", cfg.debug_log ? "On" : "Off"); break;
+    case S_FILTER: snprintf(b, n, "%s", filter_names[cfg.filter]); break;
+    case S_COLOUR: snprintf(b, n, "%s", colour_names[cfg.colour]); break;
+    case S_MIRROR: snprintf(b, n, "%s", yes_no(cfg.mirror)); break;
+    case S_MIRROR_STICK: snprintf(b, n, "%s", cfg.mirror_stick ? "Invertido" : "Normal"); break;
+    case S_MIRROR_RSTICK: snprintf(b, n, "%s", cfg.mirror_rstick ? "Invertido" : "Normal"); break;
+    case S_MIRROR_DPAD: snprintf(b, n, "%s", cfg.mirror_dpad ? "Invertida" : "Normal"); break;
+    case S_MIRROR_L1R1: snprintf(b, n, "%s", cfg.mirror_l1r1 ? "Intercambiados" : "Normal"); break;
+    case S_MIRROR_L2R2: snprintf(b, n, "%s", cfg.mirror_l2r2 ? "Intercambiados" : "Normal"); break;
+    case S_TEXF: snprintf(b, n, "%s", texf_names[cfg.tex_filter]); break;
+    case S_SPRITEF: snprintf(b, n, "%s", texf_names[cfg.sprite_filter]); break;
+    case S_ASPECT: snprintf(b, n, "%s", aspect_names[cfg.aspect]); break;
+    case S_SCREEN: snprintf(b, n, "%d%% x %d%%", cfg.screen_w, cfg.screen_h); break;
+    case S_FRAMESKIP: snprintf(b, n, "%s", cfg.frameskip ? "Auto" : "No"); break;
+    case S_DITHER: snprintf(b, n, "%s", yes_no(cfg.dithering)); break;
+    case S_FPS: snprintf(b, n, "%s", yes_no(cfg.show_fps)); break;
+    case S_GPU_THREAD: snprintf(b, n, "%s", yes_no(cfg.gpu_thread)); break;
+    case S_STICK_DPAD: snprintf(b, n, "%s", yes_no(cfg.stick_dpad)); break;
+    case S_STICK_BUTTONS: snprintf(b, n, "%s", yes_no(cfg.stick_buttons)); break;
+    case S_VIBRATION: snprintf(b, n, "%s", yes_no(cfg.vibration)); break;
+    case S_MDEC: snprintf(b, n, "%s", cfg.spu_mdec ? "SPUs" : "PPU"); break;
+    case S_CPU_CLOCK: snprintf(b, n, "%s", cfg.cpu_clock == 2 ? "+75%" : cfg.cpu_clock == 1 ? "+50%" : "Normal"); break;
+    case S_AUDIO: snprintf(b, n, "%s", cfg.audio_stretch ? "Ralentizar" : "Mantener tono"); break;
+    case S_SKIP_INTRO: snprintf(b, n, "%s", yes_no(cfg.skip_intro)); break;
+    case S_PAL60: snprintf(b, n, "%s", yes_no(cfg.pal60)); break;
+    case S_BOOT_LOGO: snprintf(b, n, "%s", !cfg.boot_logo ? "No" : hooks_bios_present() ? "Sí" : "Sí (no hay BIOS)"); break;
+    case S_SPEED_LIMIT: snprintf(b, n, "%s", cfg.speed_limit == 1 ? "Estricto" : cfg.speed_limit == 2 ? "Sin límite" : "Normal"); break;
+    case S_VRAM_CHECK: snprintf(b, n, "%s", yes_no(cfg.vram_check)); break;
+    case S_DEBUG_LOG: snprintf(b, n, "%s", yes_no(cfg.debug_log)); break;
     }
 }
 
@@ -322,7 +341,7 @@ static void setting_change(int i, int dir, int in_game)
 static void setting_change_(int i, int dir, int in_game)
 {
     switch (i) {
-    case 0:                                             /* needs a restart of the game */
+    case S_CPU:                                         /* needs a restart of the game */
         if (!in_game) {   /* Dynarec, 2 threads (Lightrec compiles on the PPU's second thread) -> 1 thread -> Interpreter */
             int k = !cfg.dynarec ? 2 : cfg.dynarec_thread ? 0 : 1;
             k = (k + (dir > 0 ? 1 : 2)) % 3;
@@ -330,7 +349,7 @@ static void setting_change_(int i, int dir, int in_game)
             if (k != 2) cfg.dynarec_thread = k == 0;
         }
         break;
-    case 1: {
+    case S_RENDERER: {
         /* Software (native) -> RSX 1x (native, drawn by the RSX) -> 2x -> 3x -> 4x -> 4.5x */
         static const int order[] = { 0, 1, 2, 3, 4, 5 };
         int k = 0;
@@ -339,39 +358,44 @@ static void setting_change_(int i, int dir, int in_game)
         cfg.gpu_scale = order[k];
         break;
     }
-    case 2: {
+    case S_FILTER: {
         int k = 0, n = (int)(sizeof filter_order / sizeof filter_order[0]);
         while (k < n - 1 && filter_order[k] != cfg.filter) k++;
         cfg.filter = filter_order[(k + (dir > 0 ? 1 : n - 1)) % n];
         break;
     }
-    case 3: cfg.colour = (cfg.colour + (dir > 0 ? 1 : COLOUR_COUNT - 1)) % COLOUR_COUNT; break;
-    case 4: cfg.mirror ^= 1; video_borders_dirty(); break;
-    case 5: cfg.tex_filter = (cfg.tex_filter + (dir > 0 ? 1 : TEXF_COUNT - 1)) % TEXF_COUNT; break;
-    case 6: cfg.sprite_filter = (cfg.sprite_filter + (dir > 0 ? 1 : TEXF_COUNT - 1)) % TEXF_COUNT; break;
-    case 7: {
+    case S_COLOUR: cfg.colour = (cfg.colour + (dir > 0 ? 1 : COLOUR_COUNT - 1)) % COLOUR_COUNT; break;
+    case S_MIRROR: cfg.mirror ^= 1; video_borders_dirty(); break;
+    case S_MIRROR_STICK: cfg.mirror_stick ^= 1; break;
+    case S_MIRROR_RSTICK: cfg.mirror_rstick ^= 1; break;
+    case S_MIRROR_DPAD: cfg.mirror_dpad ^= 1; break;
+    case S_MIRROR_L1R1: cfg.mirror_l1r1 ^= 1; break;
+    case S_MIRROR_L2R2: cfg.mirror_l2r2 ^= 1; break;
+    case S_TEXF: cfg.tex_filter = (cfg.tex_filter + (dir > 0 ? 1 : TEXF_COUNT - 1)) % TEXF_COUNT; break;
+    case S_SPRITEF: cfg.sprite_filter = (cfg.sprite_filter + (dir > 0 ? 1 : TEXF_COUNT - 1)) % TEXF_COUNT; break;
+    case S_ASPECT: {
         int k = 0, n = (int)(sizeof aspect_order / sizeof aspect_order[0]);
         while (k < n - 1 && aspect_order[k] != cfg.aspect) k++;
         cfg.aspect = aspect_order[(k + (dir > 0 ? 1 : n - 1)) % n];
         break;
     }
-    case 8: screen_size_page(in_game); break;
-    case 9: cfg.frameskip ^= 1; break;
-    case 10: cfg.dithering ^= 1; break;
-    case 11: cfg.show_fps ^= 1; break;
-    case 12: cfg.gpu_thread ^= 1; break;
-    case 13: cfg.stick_dpad ^= 1; break;
-    case 14: cfg.stick_buttons ^= 1; break;
-    case 15: cfg.vibration ^= 1; break;
-    case 16: cfg.spu_mdec ^= 1; break;
-    case 17: cfg.cpu_clock = (cfg.cpu_clock + (dir > 0 ? 1 : 2)) % 3; break;
-    case 18: cfg.audio_stretch ^= 1; break;
-    case 19: cfg.skip_intro ^= 1; break;
-    case 20: cfg.pal60 ^= 1; break;
-    case 21: cfg.boot_logo ^= 1; break;
-    case 22: cfg.speed_limit = (cfg.speed_limit + (dir > 0 ? 1 : 2)) % 3; break;
-    case 23: cfg.vram_check ^= 1; break;
-    case 24: cfg.debug_log ^= 1; break;
+    case S_SCREEN: screen_size_page(in_game); break;
+    case S_FRAMESKIP: cfg.frameskip ^= 1; break;
+    case S_DITHER: cfg.dithering ^= 1; break;
+    case S_FPS: cfg.show_fps ^= 1; break;
+    case S_GPU_THREAD: cfg.gpu_thread ^= 1; break;
+    case S_STICK_DPAD: cfg.stick_dpad ^= 1; break;
+    case S_STICK_BUTTONS: cfg.stick_buttons ^= 1; break;
+    case S_VIBRATION: cfg.vibration ^= 1; break;
+    case S_MDEC: cfg.spu_mdec ^= 1; break;
+    case S_CPU_CLOCK: cfg.cpu_clock = (cfg.cpu_clock + (dir > 0 ? 1 : 2)) % 3; break;
+    case S_AUDIO: cfg.audio_stretch ^= 1; break;
+    case S_SKIP_INTRO: cfg.skip_intro ^= 1; break;
+    case S_PAL60: cfg.pal60 ^= 1; break;
+    case S_BOOT_LOGO: cfg.boot_logo ^= 1; break;
+    case S_SPEED_LIMIT: cfg.speed_limit = (cfg.speed_limit + (dir > 0 ? 1 : 2)) % 3; break;
+    case S_VRAM_CHECK: cfg.vram_check ^= 1; break;
+    case S_DEBUG_LOG: cfg.debug_log ^= 1; break;
     }
 }
 
@@ -413,13 +437,13 @@ static void screen_size_page(int in_game)
             ovl_fill(OVL_W - 9 - i, OVL_H / 2 - i, 1, 2 * i + 1, C_ACCENT);
         }
         ovl_fill(cx - 420, y - 24, 840, 278, C_PANEL);
-        ovl_text(cx - ovl_text_width("Screen size") / 2, y, "Screen size", C_ACCENT);
-        snprintf(b, sizeof b, "Width %d%%    Height %d%%", cfg.screen_w, cfg.screen_h);
+        ovl_text(cx - ovl_text_width("Tamaño de pantalla") / 2, y, "Tamaño de pantalla", C_ACCENT);
+        snprintf(b, sizeof b, "Ancho %d%%    Alto %d%%", cfg.screen_w, cfg.screen_h);
         ovl_text(cx - ovl_text_width(b) / 2, y + 45, b, C_TEXT);
-        ovl_text(cx - ovl_text_width("Adjust until all four edges of the") / 2, y + 95, "Adjust until all four edges of the", C_DIM);
-        ovl_text(cx - ovl_text_width("frame are just visible on your TV.") / 2, y + 125, "frame are just visible on your TV.", C_DIM);
-        ovl_text(cx - ovl_text_width("Left/Right width   Up/Down height") / 2, y + 170, "Left/Right width   Up/Down height", C_TEXT);
-        ovl_text(cx - ovl_text_width("Square reset   X done") / 2, y + 200, "Square reset   X done", C_TEXT);
+        ovl_text(cx - ovl_text_width("Ajustá hasta que los cuatro bordes del") / 2, y + 95, "Ajustá hasta que los cuatro bordes del", C_DIM);
+        ovl_text(cx - ovl_text_width("marco apenas se vean en tu TV.") / 2, y + 125, "marco apenas se vean en tu TV.", C_DIM);
+        ovl_text(cx - ovl_text_width("Izq./Der. ancho   Arriba/Abajo alto") / 2, y + 170, "Izq./Der. ancho   Arriba/Abajo alto", C_TEXT);
+        ovl_text(cx - ovl_text_width("Cuadrado restablecer   X listo") / 2, y + 200, "Cuadrado restablecer   X listo", C_TEXT);
         frame_end();
     }
 }
@@ -439,7 +463,7 @@ static void draw_settings(int sel, int y0, int in_game)
         ovl_text(50, y, settings_items[i].label, i == sel ? C_ACCENT : C_TEXT);
         setting_value(i, v, sizeof v);
         ovl_text(520, y, "<", C_DIM);
-        ovl_text(550, y, v, (in_game && i == 0) ? C_DIM : C_TEXT);
+        ovl_text(550, y, v, ((in_game && i == S_CPU) || (!cfg.mirror && i >= S_MIRROR_STICK && i <= S_MIRROR_L2R2)) ? C_DIM : C_TEXT);
         ovl_text(560 + ovl_text_width(v), y, ">", C_DIM);
     }
     {   /* more rows above / below: a triangle at the right of the first / last row */
@@ -452,8 +476,8 @@ static void draw_settings(int sel, int y0, int in_game)
         }
     }
     ovl_text(50, y0 + rows * SET_ROW + 12, settings_items[sel].help, C_DIM);
-    if (sel == 0) ovl_text(50, y0 + rows * SET_ROW + 40, in_game ? "(change the CPU from the game list)"
-                                                              : "Interpreter if a game misbehaves.", C_DIM);
+    if (sel == S_CPU) ovl_text(50, y0 + rows * SET_ROW + 40, in_game ? "(la CPU se cambia desde la lista de juegos)"
+                                                                  : "Intérprete si un juego anda mal.", C_DIM);
 }
 
 static void settings_screen(void)
@@ -475,14 +499,14 @@ static void settings_screen(void)
             menu_name = "game list";
             return;
         }
-        header("Settings for all games", NULL);
+        header("Ajustes para todos los juegos", NULL);
         draw_settings(sel, 84, 0);
         {
             char b[200];
             snprintf(b, sizeof b, "BIOS: %s", hooks_bios_status());
             ovl_text(50, OVL_H - 82, b, C_DIM);
         }
-        footer("Up/Down select    Left/Right change    Circle back");
+        footer("Arriba/Abajo elegir    Izq./Der. cambiar    Círculo volver");
         frame_end();
     }
 }
@@ -492,7 +516,7 @@ int disc_probe(char *label, size_t n);     /* disc.c */
 void disc_identify_start(void);
 int  disc_identify_result(char *title, size_t n);
 void disc_identify_wait(void);
-static char disc_msg[64], disc_msg2[64];   /* one or two lines over the game list */
+static char disc_msg[128], disc_msg2[128];   /* one or two lines over the game list */
 static int disc_msg_frames;
 extern int disc_needs_cfw;               /* disc.c */
 
@@ -522,7 +546,7 @@ static const char *start_disc(void)
     int k;
     frame_begin(0);                     /* the drive may take a few seconds to spin up */
     header(APP_TITLE, NULL);
-    ovl_text(MARGIN, 110, "Reading the disc...", C_TEXT);
+    ovl_text(MARGIN, 110, "Leyendo el disco...", C_TEXT);
     frame_end();
     disc_identify_wait();               /* the game list's check must not read at the same time */
     if (disc_probe(label, sizeof label)) {
@@ -533,11 +557,11 @@ static const char *start_disc(void)
         return disc_path;
     }
     if (disc_needs_cfw) {
-        snprintf(disc_msg, sizeof disc_msg, "Playing from the disc needs custom firmware (CFW).");
-        snprintf(disc_msg2, sizeof disc_msg2, "On HEN, copy the disc to an image on a PC.");
+        snprintf(disc_msg, sizeof disc_msg, "Jugar desde el disco necesita custom firmware (CFW).");
+        snprintf(disc_msg2, sizeof disc_msg2, "Con HEN, pasá el disco a una imagen en una PC.");
         disc_msg_frames = 360;
     } else {
-        snprintf(disc_msg, sizeof disc_msg, "Disc read failed (with Debug log on, log.txt says why).");
+        snprintf(disc_msg, sizeof disc_msg, "No se pudo leer el disco (el Log de depuración dice por qué).");
         disc_msg2[0] = 0;
         disc_msg_frames = 240;
     }
@@ -560,12 +584,12 @@ static void copy_message(const char *title, const char *a, const char *b, const 
         uint32_t p;
         frame_begin(0);
         p = input_pressed();
-        header("Copy disc to HDD", NULL);
+        header("Copiar disco al HDD", NULL);
         text_fit(MARGIN, 110, title, C_ACCENT);
         if (a) text_fit(MARGIN, 170, a, C_TEXT);
         if (b) text_fit(MARGIN, 210, b, C_TEXT);
         if (c) text_fit(MARGIN, 250, c, C_DIM);
-        footer("X OK");
+        footer("X aceptar");
         frame_end();
         if (p & (PAD_CROSS | PAD_CIRCLE)) return;
     }
@@ -584,7 +608,7 @@ static void copy_file_name(const char *title, char *out, size_t n)
     }
     while (j && (out[j - 1] == ' ' || out[j - 1] == '.')) j--;
     out[j] = 0;
-    if (!j) snprintf(out, n, "PS1 disc");
+    if (!j) snprintf(out, n, "Disco PS1");
 }
 
 /* asks, then copies with a progress bar; 1 and cue = the new .cue if it was copied */
@@ -602,29 +626,29 @@ static int copy_disc(const char *title, char *cue, size_t cue_n)
         if (app_exit_requested) return 0;
         frame_begin(0);
         p = input_pressed();
-        header("Copy disc to HDD", NULL);
+        header("Copiar disco al HDD", NULL);
         text_fit(MARGIN, 110, title, C_ACCENT);
-        ovl_text(MARGIN, 170, "Copies the whole disc to the HDD as", C_TEXT);
+        ovl_text(MARGIN, 170, "Copia el disco entero al HDD como", C_TEXT);
         text_fit(MARGIN + 32, 210, dest, C_TEXT);
-        ovl_text(MARGIN, 270, "The copy is in the game list afterwards and loads", C_DIM);
-        ovl_text(MARGIN, 306, "from the HDD: no pauses while the drive seeks.", C_DIM);
-        ovl_text(MARGIN, 342, "Takes a few minutes and up to 700 MB of space.", C_DIM);
-        footer("X copy    Circle back");
+        ovl_text(MARGIN, 270, "La copia aparece después en la lista de juegos y carga", C_DIM);
+        ovl_text(MARGIN, 306, "desde el HDD: sin pausas mientras la lectora busca.", C_DIM);
+        ovl_text(MARGIN, 342, "Tarda unos minutos y ocupa hasta 700 MB.", C_DIM);
+        footer("X copiar    Círculo volver");
         frame_end();
         if (p & PAD_CIRCLE) return 0;
         if (p & PAD_CROSS) break;
     }
     frame_begin(0);                     /* the drive may take a few seconds to spin up */
-    header("Copy disc to HDD", NULL);
+    header("Copiar disco al HDD", NULL);
     text_fit(MARGIN, 110, title, C_ACCENT);
-    ovl_text(MARGIN, 170, "Reading the disc...", C_TEXT);
+    ovl_text(MARGIN, 170, "Leyendo el disco...", C_TEXT);
     frame_end();
     if (!(c = disc_copy_begin(COPY_DIR, name, err, sizeof err))) {
         if (disc_needs_cfw)
-            copy_message(title, "Copying the disc needs custom firmware (CFW).",
-                         "On HEN, copy the disc to an image on a PC.", NULL);
+            copy_message(title, "Copiar el disco necesita custom firmware (CFW).",
+                         "Con HEN, pasá el disco a una imagen en una PC.", NULL);
         else
-            copy_message(title, "The copy could not start:", err, NULL);
+            copy_message(title, "No se pudo empezar la copia:", err, NULL);
         return 0;
     }
     t0 = sysGetSystemTime();
@@ -641,7 +665,7 @@ static int copy_disc(const char *title, char *cue, size_t cue_n)
             if (cancel_at && now - cancel_at < 3000000) break;
             cancel_at = now;
         }
-        header("Copy disc to HDD", NULL);
+        header("Copiar disco al HDD", NULL);
         text_fit(MARGIN, 110, title, C_ACCENT);
         text_fit(MARGIN, 170, dest, C_DIM);
         {   /* the bar */
@@ -653,24 +677,24 @@ static int copy_disc(const char *title, char *cue, size_t cue_n)
         mbs = secs > 0.5 ? done * 2352.0 / 1048576.0 / secs : 0.0;
         if (mbs > 0.01 && total > done) {
             int left = (int)((total - done) * 2352.0 / 1048576.0 / mbs);
-            snprintf(line, sizeof line, "%u of %u MB   %.1f MB/s   about %d:%02d left",
+            snprintf(line, sizeof line, "%u de %u MB   %.1f MB/s   faltan unos %d:%02d",
                      (unsigned)(done * 2352ull >> 20), (unsigned)(total * 2352ull >> 20), mbs, left / 60, left % 60);
         } else
-            snprintf(line, sizeof line, "%u of %u MB", (unsigned)(done * 2352ull >> 20), (unsigned)(total * 2352ull >> 20));
+            snprintf(line, sizeof line, "%u de %u MB", (unsigned)(done * 2352ull >> 20), (unsigned)(total * 2352ull >> 20));
         ovl_text(MARGIN, 300, line, C_TEXT);
-        footer(cancel_at && now - cancel_at < 3000000 ? "Press Circle again to stop the copy" : "Circle stop");
+        footer(cancel_at && now - cancel_at < 3000000 ? "Apretá Círculo otra vez para detener la copia" : "Círculo detener");
         frame_end();
     }
     if (r == 0) {
         snprintf(cue, cue_n, "%s", disc_copy_cue(c));
         disc_copy_end(c);
-        copy_message(title, "Copied to the HDD:", dest, "It is in the game list now.");
+        copy_message(title, "Copiado al HDD:", dest, "Ya está en la lista de juegos.");
         return 1;
     }
     if (r < 0) snprintf(err, sizeof err, "%s", disc_copy_error(c));
     disc_copy_end(c);                   /* (removes the unfinished file) */
-    if (r < 0) copy_message(title, "The copy failed:", err, "The unfinished file was removed.");
-    else if (!app_exit_requested) copy_message(title, "Copy stopped.", "The unfinished file was removed.", NULL);
+    if (r < 0) copy_message(title, "La copia falló:", err, "Se borró el archivo incompleto.");
+    else if (!app_exit_requested) copy_message(title, "Copia detenida.", "Se borró el archivo incompleto.", NULL);
     return 0;
 }
 
@@ -700,7 +724,7 @@ const char *menu_run(void)
         }
         if ((p & PAD_CIRCLE) && sel == 0) {   /* copy the disc to the HDD */
             char t[128], cue[512];
-            if (disc_identify_result(t, sizeof t) == 1 && copy_disc(t[0] ? t : "PS1 disc", cue, sizeof cue)) {
+            if (disc_identify_result(t, sizeof t) == 1 && copy_disc(t[0] ? t : "Disco PS1", cue, sizeof cue)) {
                 rescan(); check_own_settings();
                 for (i = 0; i < ngames; i++) if (!strcmp(games[i], cue)) sel = i + 1;
             }
@@ -711,41 +735,41 @@ const char *menu_run(void)
         if (sel < top) top = sel;
         if (sel >= top + rows) top = sel - rows + 1;
 
-        snprintf(sub, sizeof sub, "%d game%s", ngames, ngames == 1 ? "" : "s");
+        snprintf(sub, sizeof sub, "%d juego%s", ngames, ngames == 1 ? "" : "s");
         header(APP_TITLE, sub);
         ovl_text(MARGIN + ovl_text_width(APP_TITLE "  "), 17, "v" APP_VERSION, C_DIM);
         for (i = top; i < n && i < top + rows; i++) {
             int y = y0 + (i - top) * 44;
             if (i == sel) ovl_fill(30, y - 6, OVL_W - 60, 42, C_SEL);
-            if (i == 0) {               /* the disc in the drive: icon, its game, "from disc" */
+            if (i == 0) {               /* the disc in the drive: icon, its game, "del disco" */
                 char t[128], nm[160];
                 int r = disc_identify_result(t, sizeof t), max;
-                const char *tag = r == 1 ? "from disc" : "";
+                const char *tag = r == 1 ? "del disco" : "";
                 disc_icon(MARGIN, y - 1, i == sel ? C_SEL : 0xff000000);
-                if (r < 0) snprintf(nm, sizeof nm, "Checking the disc drive...");
-                else if (r == 0) snprintf(nm, sizeof nm, "No PS1 disc in the drive");
-                else if (r == 2) snprintf(nm, sizeof nm, "Disc in the drive (could not read it)");
-                else snprintf(nm, sizeof nm, "%s", t[0] ? t : "PS1 disc");
+                if (r < 0) snprintf(nm, sizeof nm, "Revisando la lectora...");
+                else if (r == 0) snprintf(nm, sizeof nm, "No hay un disco de PS1 en la lectora");
+                else if (r == 2) snprintf(nm, sizeof nm, "Disco en la lectora (no se pudo leer)");
+                else snprintf(nm, sizeof nm, "%s", t[0] ? t : "Disco PS1");
                 max = (OVL_W - 2 * MARGIN - 44 - ovl_text_width(tag) - ovl_text_width(" ")) / ovl_text_width("W");
-                if ((int)strlen(nm) > max && max > 3) { nm[max - 3] = 0; strcat(nm, "..."); }
+                if (ovl_text_chars(nm) > max && max > 3) { ovl_text_cut(nm, max - 3); strcat(nm, "..."); }
                 ovl_text(MARGIN + 44, y, nm, r == 1 ? (i == sel ? C_ACCENT : C_TEXT) : C_DIM);
                 if (tag[0]) ovl_text(OVL_W - MARGIN - ovl_text_width(tag), y, tag, C_DIM);
             } else if (own_cfg[i - 1]) {
-                ovl_text(OVL_W - MARGIN - ovl_text_width("own settings"), y, "own settings", C_DIM);
+                ovl_text(OVL_W - MARGIN - ovl_text_width("ajustes propios"), y, "ajustes propios", C_DIM);
                 {   /* the name ends before the tag */
                     char nm[256];
-                    int max = (OVL_W - 2 * MARGIN - ovl_text_width("own settings ")) / ovl_text_width("W");
+                    int max = (OVL_W - 2 * MARGIN - ovl_text_width("ajustes propios ")) / ovl_text_width("W");
                     const char *s = base_name(games[i - 1]);
-                    if ((int)strlen(s) > max && max > 3) { snprintf(nm, sizeof nm, "%.*s...", max - 3, s); s = nm; }
+                    if (ovl_text_chars(s) > max && max > 3) { snprintf(nm, sizeof nm, "%s", s); ovl_text_cut(nm, max - 3); strcat(nm, "..."); s = nm; }
                     ovl_text(MARGIN, y, s, i == sel ? C_ACCENT : C_TEXT);
                 }
             } else text_fit(MARGIN, y, base_name(games[i - 1]), i == sel ? C_ACCENT : C_TEXT);
         }
         if (!ngames) {                  /* below the disc entry */
-            ovl_text(MARGIN, 170, "No game files found.", C_TEXT);
-            ovl_text(MARGIN, 220, "Put .cue/.bin, .chd, .pbp, .iso or .m3u files in one of:", C_DIM);
+            ovl_text(MARGIN, 170, "No se encontraron juegos.", C_TEXT);
+            ovl_text(MARGIN, 220, "Poné archivos .cue/.bin, .chd, .pbp, .iso o .m3u en alguna de:", C_DIM);
             for (i = 0; scan_dirs[i] && i < 6; i++) ovl_text(MARGIN + 32, 260 + i * 36, scan_dirs[i], C_TEXT);
-            ovl_text(MARGIN, 490, "BIOS (optional, better compatibility):", C_DIM);
+            ovl_text(MARGIN, 490, "BIOS (opcional, mejor compatibilidad):", C_DIM);
             ovl_text(MARGIN + 32, 526, APP_DIR "/system/scph5501.bin", C_TEXT);
         }
         if (disc_msg_frames > 0) {
@@ -760,9 +784,9 @@ const char *menu_run(void)
             }
         }
         footer2(sel == 0 && disc_identify_result(NULL, 0) == 1
-                    ? "X play   Circle copy to HDD   Triangle settings   Square rescan"
-                    : "X play    Triangle settings    Square rescan    L1/R1 page",
-                "In game: SELECT+START opens the menu (save states, settings)");
+                    ? "X jugar   Círculo copiar al HDD   Triángulo ajustes   Cuadrado buscar"
+                    : "X jugar    Triángulo ajustes    Cuadrado buscar    L1/R1 página",
+                "En el juego: L3+R3 (apretar los dos analógicos) abre el menú");
         frame_end();
     }
     return NULL;
@@ -778,8 +802,8 @@ extern void game_settings_changed(void);
 
 int menu_ingame(void)
 {
-    static const char *items[] = { "Resume", "Save state", "Load state", "Reset", "Settings", "Own settings for this game",
-                                   "Quit to game list", "Dump VRAM (debug)" };
+    static const char *items[] = { "Continuar", "Guardar estado", "Cargar estado", "Reiniciar", "Ajustes", "Ajustes propios del juego",
+                                   "Salir a la lista de juegos", "Volcar VRAM (debug)" };
     int N = cfg.vram_check ? 8 : 7;
     static int slot;             /* kept while the app runs */
     int sel = 0, settings = 0, ssel = 0;
@@ -799,9 +823,9 @@ int menu_ingame(void)
             if (p & (PAD_LEFT | PAD_RIGHT | PAD_CROSS)) { setting_change(ssel, p & PAD_LEFT ? -1 : 1, 1); game_settings_changed(); }
             if (p & (PAD_CIRCLE | PAD_TRIANGLE)) { settings = 0; config_save(); }
             ovl_fill(0, 0, OVL_W, OVL_H, C_PANEL);
-            header(config_game_active() ? "Settings for this game" : "Settings for all games", NULL);
+            header(config_game_active() ? "Ajustes de este juego" : "Ajustes para todos los juegos", NULL);
             draw_settings(ssel, 84, 1);
-            footer("Up/Down select    Left/Right change    Circle back");
+            footer("Arriba/Abajo elegir    Izq./Der. cambiar    Círculo volver");
             frame_end();
             continue;
         }
@@ -817,10 +841,10 @@ int menu_ingame(void)
             switch (sel) {
             case 0: menu_name = "game list"; logf_("menu: resume\n"); return 0;
             case 1:
-                msg = game_save_state(slot) ? "State saved" : "Saving failed";
+                msg = game_save_state(slot) ? "Estado guardado" : "No se pudo guardar";
                 game_state_info(slot, info, sizeof info);
                 break;
-            case 2: if (game_load_state(slot)) return 0; msg = "This slot is empty"; break;
+            case 2: if (game_load_state(slot)) return 0; msg = "Esta ranura está vacía"; break;
             case 3: game_reset(); return 0;
             /* finish this frame (the paused menu) first: starting another one without
                presenting this one made the screen blink */
@@ -828,35 +852,35 @@ int menu_ingame(void)
             case 5:
                 config_game_enable(!config_game_active());
                 game_settings_changed();
-                msg = config_game_active() ? "Changes now apply to this game only" : "This game uses the settings for all games";
+                msg = config_game_active() ? "Los cambios ahora valen solo para este juego" : "Este juego usa los ajustes de todos los juegos";
                 break;
             case 6: menu_name = "game list"; logf_("menu: quit to game list\n"); return 1;
             case 7: {
                 static char dm[64];
                 int n = game_dump_vram();
-                if (n) snprintf(dm, sizeof dm, "Dump %d written to USRDIR/dumps", n);
-                msg = n ? dm : "Dump failed (see the log)";
+                if (n) snprintf(dm, sizeof dm, "Volcado %d guardado en USRDIR/dumps", n);
+                msg = n ? dm : "Falló el volcado (ver el log)";
                 break;
             }
             }
         }
-        ovl_fill(290, 110, 700, 130 + N * 46 + (msg ? 50 : 0), C_PANEL);
-        ovl_text(320, 132, "Paused", C_ACCENT);
+        ovl_fill(190, 110, 900, 130 + N * 46 + (msg ? 50 : 0), C_PANEL);
+        ovl_text(220, 132, "Pausa", C_ACCENT);
         for (i = 0; i < N; i++) {
             int y = 180 + i * 46;
             char line[80];
-            if (i == 1 || i == 2) snprintf(line, sizeof line, "%s   < slot %d >", items[i], slot);
-            else if (i == 5) snprintf(line, sizeof line, "%s: %s", items[i], config_game_active() ? "On" : "Off");
+            if (i == 1 || i == 2) snprintf(line, sizeof line, "%s   < ranura %d >", items[i], slot);
+            else if (i == 5) snprintf(line, sizeof line, "%s: %s", items[i], config_game_active() ? "Sí" : "No");
             else snprintf(line, sizeof line, "%s", items[i]);
-            if (i == sel) ovl_fill(305, y - 7, 670, 42, C_SEL);
-            ovl_text(330, y, line, i == sel ? C_ACCENT : C_TEXT);
+            if (i == sel) ovl_fill(205, y - 7, 870, 42, C_SEL);
+            ovl_text(230, y, line, i == sel ? C_ACCENT : C_TEXT);
         }
         {
             char l2[80];
-            snprintf(l2, sizeof l2, "Slot %d: %s", slot, info);
-            ovl_text(330, 180 + N * 46 + 6, l2, C_DIM);
+            snprintf(l2, sizeof l2, "Ranura %d: %s", slot, info);
+            ovl_text(230, 180 + N * 46 + 6, l2, C_DIM);
         }
-        if (msg) ovl_text(330, 180 + N * 46 + 56, msg, C_ACCENT);
+        if (msg) ovl_text(230, 180 + N * 46 + 56, msg, C_ACCENT);
         frame_end();
     }
     return 1;
